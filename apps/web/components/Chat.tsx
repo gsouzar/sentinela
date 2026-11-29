@@ -97,8 +97,8 @@ export default function Chat({
                 <MessageSquare size={34} />
                 <h3>Como posso ajudar?</h3>
                 <p>
-                  Posso explicar uma análise ou orientar sobre golpes, senhas e
-                  hábitos mais seguros.
+                  Posso explicar uma análise ou responder dúvidas sobre
+                  cibersegurança. Evite enviar senhas e dados pessoais.
                 </p>
               </div>
             )}
@@ -108,7 +108,9 @@ export default function Chat({
                 <div className="assistant-label">
                   <ShieldCheck size={15} /> SENTINELA{" "}
                   <span>
-                    {m.mode === "COLAB"
+                    {m.mode === "GROQ"
+                      ? "ASSISTENTE IA"
+                      : m.mode === "COLAB"
                       ? "COLAB"
                       : m.mode === "LOCAL_FALLBACK"
                         ? "EXPLICADOR LOCAL · FALLBACK"

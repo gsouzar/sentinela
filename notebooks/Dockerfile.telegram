@@ -1,0 +1,7 @@
+FROM python:3.12-slim
+ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+WORKDIR /app
+RUN pip install --no-cache-dir 'requests>=2.32,<3' && useradd --system --home-dir /app sentinela
+COPY sentinela_telegram.py .
+USER sentinela
+CMD ["python", "sentinela_telegram.py"]
