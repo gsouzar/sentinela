@@ -805,6 +805,7 @@ export default function Workspace() {
           {page === "chat" && (
             <Chat
               selected={selected}
+              onAnalysis={setSelected}
               clearSelection={() => setSelected(null)}
             />
           )}
