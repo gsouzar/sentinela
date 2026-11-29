@@ -34,6 +34,30 @@ class ApiFlowTest {
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
 
+  @Test
+  void recoveryTokenIsSingleUseAndRevokesSessions() throws Exception {
+    String email = "reset-" + System.nanoTime() + "@example.org";
+    String session = token(email);
+    String id = store.one("SELECT id FROM app_users WHERE email=?", email).get("id").toString();
+    String reset = java.util.UUID.randomUUID().toString();
+    store.jdbc().update("INSERT INTO password_reset_tokens VALUES (?,?,?)",
+        Crypto.hash(reset), id, System.currentTimeMillis() + 60000);
+    String body = json.writeValueAsString(java.util.Map.of("token", reset, "password", "Nova8!ab"));
+    mvc.perform(post("/api/v1/auth/recovery/reset")
+        .header("X-Sentinela-Client", "android").contentType("application/json").content(body))
+        .andExpect(status().isOk());
+    mvc.perform(post("/api/v1/auth/recovery/reset")
+        .header("X-Sentinela-Client", "android").contentType("application/json").content(body))
+        .andExpect(status().isBadRequest());
+    mvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + session))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/v1/auth/login").header("X-Sentinela-Client", "android")
+        .contentType("application/json").content(json.writeValueAsString(
+            java.util.Map.of("email", email, "password", "Nova8!ab"))))
+        .andExpect(status().isOk());
+  }
+
+
   String token(String email) throws Exception {
     var s =
         mvc.perform(

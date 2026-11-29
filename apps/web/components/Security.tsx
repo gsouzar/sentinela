@@ -221,7 +221,7 @@ export default function Security({
           </span>
           <h3>Uma senha só sua</h3>
           <p>
-            Use pelo menos 12 caracteres. Ao alterar a senha, todas as suas
+            Use pelo menos 8 caracteres. Ao alterar a senha, todas as suas
             sessões serão encerradas.
           </p>
           <form
@@ -261,7 +261,7 @@ export default function Security({
                 type="password"
                 autoComplete="new-password"
                 required
-                minLength={12}
+                minLength={8}
                 maxLength={128}
               />
             </label>
