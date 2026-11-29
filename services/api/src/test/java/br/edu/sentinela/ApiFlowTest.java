@@ -35,6 +35,29 @@ class ApiFlowTest {
   @Autowired ObjectMapper json;
 
   @Test
+  void refusesOffTopicChatAfterCybersecurityQuestion() throws Exception {
+    String session = token("chat-scope-" + System.nanoTime() + "@example.org");
+    for (String question : java.util.List.of(
+        "O que é phishing?", "Como eu me protejo?", "palmeiras", "palmeiras tem mundial?",
+        "Qual é a capital da França?")) {
+      boolean allowed = question.contains("phishing") || question.contains("protejo");
+      var response = mvc.perform(post("/api/v1/chat")
+          .header("Authorization", "Bearer " + session)
+          .contentType("application/json")
+          .content(json.writeValueAsString(java.util.Map.of("message", question))))
+          .andExpect(status().isOk());
+      if (allowed) {
+        response.andExpect(jsonPath("$.mode").value(
+            org.hamcrest.Matchers.not("REFUSED")));
+      } else {
+        response.andExpect(jsonPath("$.mode").value("REFUSED"))
+            .andExpect(jsonPath("$.answer").value(
+                org.hamcrest.Matchers.containsString("fora do meu escopo")));
+      }
+    }
+  }
+
+  @Test
   void recoveryTokenIsSingleUseAndRevokesSessions() throws Exception {
     String email = "reset-" + System.nanoTime() + "@example.org";
     String session = token(email);
