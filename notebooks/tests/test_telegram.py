@@ -37,10 +37,10 @@ class TelegramTests(unittest.TestCase):
         self.bot.handle(self.message('Oi'))
         self.assertIn('Como posso te ajudar?', self.calls[-1][1]['text'])
 
-    def test_ddos_question_is_scoped_for_educational_answer(self):
-        from sentinela_telegram import CHAT_POLICY, CHAT_UNAVAILABLE
-        self.assertIn('ataque ddos', CHAT_POLICY.lower())
-        self.assertIn('devem receber uma explicação clara', CHAT_POLICY)
-        self.assertIn('Não consegui consultar o assistente agora', CHAT_UNAVAILABLE)
+    def test_ddos_question_goes_to_the_sentinela_chat_api(self):
+        self.bot.converse(12, 'Queria saber oq é um ataque DDOS')
+        action, payload = next((a, d) for a, d in self.calls if a == 'chat')
+        self.assertEqual(payload['message'], 'Queria saber oq é um ataque DDOS')
+        self.assertEqual(payload['userId'], '12')
 
 if __name__=='__main__': unittest.main()
