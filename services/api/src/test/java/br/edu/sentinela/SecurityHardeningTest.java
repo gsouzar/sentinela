@@ -50,6 +50,7 @@ class SecurityHardeningTest {
  String id=json.readTree(result.getContentAsString()).path("id").asText();
  mvc.perform(post(endpoint+"chat").header("X-Sentinela-Telegram-Key","test-only-telegram-integration-key-32-chars").contentType("application/json").content(body("chatId","67890","userId","67890","message","Explique","analysisId",id))).andExpect(status().isNotFound());
  mvc.perform(post(endpoint+"chat").header("X-Sentinela-Telegram-Key","test-only-telegram-integration-key-32-chars").contentType("application/json").content(body("chatId","12345","userId","12345","message","Explique","analysisId",id))).andExpect(status().isOk());
+ mvc.perform(post(endpoint+"chat").header("X-Sentinela-Telegram-Key","test-only-telegram-integration-key-32-chars").contentType("application/json").content(body("chatId","12345","userId","12345","message","Por que essa pontuação?","analysisId",id))).andExpect(status().isOk()).andExpect(jsonPath("$.mode").value(org.hamcrest.Matchers.not("REFUSED")));
  mvc.perform(post(endpoint+"analyze").header("X-Sentinela-Telegram-Key","test-only-telegram-integration-key-32-chars").contentType("application/json").content(body("chatId","12345","userId","67890","url","https://example.org"))).andExpect(status().isForbidden());
  mvc.perform(post(endpoint+"erase").header("X-Sentinela-Telegram-Key","test-only-telegram-integration-key-32-chars").contentType("application/json").content(body("chatId","12345","userId","12345"))).andExpect(status().isOk());
  assertNull(s.one("SELECT id FROM analyses WHERE id=?",id));
