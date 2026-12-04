@@ -21,6 +21,8 @@ public final class MainActivity extends Activity {
   private TextView status;
   private SecureTokens tokens;
   private ApiClient api;
+  private LocalHistory localHistory;
+  private AvatarStore avatarStore;
   private JSONObject user, selected;
   private int generation = 0, historyPage = 0;
   private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -41,6 +43,8 @@ public final class MainActivity extends Activity {
     getWindow().setNavigationBarColor(Color.rgb(16, 31, 44));
     tokens = new SecureTokens(this);
     api = new ApiClient(tokens);
+    localHistory = new LocalHistory(this);
+    avatarStore = new AvatarStore(this);
     if (state != null)
       try {
         String value = state.getString("selected");
@@ -133,7 +137,11 @@ public final class MainActivity extends Activity {
     f.setInputType(type);
     f.setTextSize(14);
     f.setSingleLine(true);
-    f.setPadding(dp(12), 0, dp(12), 0);
+    boolean passwordField = (type & InputType.TYPE_MASK_VARIATION) == InputType.TYPE_TEXT_VARIATION_PASSWORD;
+    if (passwordField) {
+      f.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
+    }
+    f.setPadding(dp(12), 0, dp(passwordField ? 54 : 12), 0);
     f.setBackground(bg(Color.WHITE, 8));
     f.setFilters(
         new android.text.InputFilter[] {
@@ -144,7 +152,26 @@ public final class MainActivity extends Activity {
     f.setId(l.getLabelFor());
     LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(50));
     lp.setMargins(0, dp(7), 0, dp(18));
-    body.addView(f, lp);
+    if (passwordField) {
+      FrameLayout wrapper = new FrameLayout(this);
+      wrapper.addView(f, new FrameLayout.LayoutParams(-1, -1));
+      ImageButton toggle = new ImageButton(this);
+      toggle.setImageResource(R.drawable.ic_password_show);
+      toggle.setContentDescription("Mostrar senha");
+      toggle.setBackgroundColor(Color.TRANSPARENT);
+      toggle.setOnClickListener(v -> {
+        boolean showing = f.getTransformationMethod() == null;
+        int cursor = f.getSelectionStart();
+        f.setTransformationMethod(showing
+            ? android.text.method.PasswordTransformationMethod.getInstance() : null);
+        toggle.setImageResource(showing ? R.drawable.ic_password_show : R.drawable.ic_password_hide);
+        toggle.setContentDescription(showing ? "Mostrar senha" : "Ocultar senha");
+        f.setSelection(Math.max(0, Math.min(cursor, f.length())));
+      });
+      FrameLayout.LayoutParams eye = new FrameLayout.LayoutParams(dp(50), -1, Gravity.END | Gravity.CENTER_VERTICAL);
+      wrapper.addView(toggle, eye);
+      body.addView(wrapper, lp);
+    } else body.addView(f, lp);
     return f;
   }
 
@@ -154,6 +181,8 @@ public final class MainActivity extends Activity {
     root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(Color.rgb(245, 248, 247));
     root.setPadding(0, dp(24), 0, dp(22));
+    int screenWidth = getResources().getConfiguration().screenWidthDp;
+    int horizontal = screenWidth >= 600 ? Math.min(dp(52), dp(Math.max(24, (screenWidth - 520) / 2))) : dp(23);
     setContentView(root);
     LinearLayout brandRow = new LinearLayout(this);
     brandRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -175,7 +204,7 @@ public final class MainActivity extends Activity {
     scroll.setFillViewport(true);
     body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
-    body.setPadding(dp(23), dp(25), dp(23), dp(25));
+    body.setPadding(horizontal, dp(screenWidth >= 600 ? 36 : 25), horizontal, dp(25));
     scroll.addView(body);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     heading(title);
@@ -259,6 +288,9 @@ public final class MainActivity extends Activity {
   }
 
   private void auth(boolean register) {
+    // The cache and avatar belong to the previous signed-in account.
+    localHistory.clear();
+    avatarStore.clear();
     user = null;
     selected = null;
     shell(register ? "Sua proteção começa aqui." : "Bom ter você aqui.", false);
@@ -278,7 +310,7 @@ public final class MainActivity extends Activity {
     EditText password =
         field(
             "Senha",
-            register ? "Pelo menos 12 caracteres" : "Sua senha",
+            register ? "Pelo menos 8 caracteres" : "Sua senha",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     EditText code =
         register
@@ -292,9 +324,9 @@ public final class MainActivity extends Activity {
         v -> {
           String mail = email.getText().toString().trim(), pass = password.getText().toString();
           if (!android.util.Patterns.EMAIL_ADDRESS.matcher(mail).matches()
-              || register && pass.length() < 12
+              || register && pass.length() < 8
               || pass.isEmpty()) {
-            status.setText("Confira o email e a senha. No cadastro, use pelo menos 12 caracteres.");
+            status.setText("Confira o email e a senha. No cadastro, use pelo menos 8 caracteres.");
             return;
           }
           run(
@@ -462,6 +494,10 @@ public final class MainActivity extends Activity {
     paragraph("Pontuação de risco, não probabilidade de fraude.");
     body.addView(text(selected.optString("domain"), 19, ink, true));
     paragraph(selected.optString("url"));
+    if (!selected.has("indicators") && !selected.has("sources")) {
+      paragraph("Cópia local do resumo. Conecte-se à API para consultar indicadores e fontes desta análise.");
+      return;
+    }
     if (selected.optString("coverage").equals("PARTIAL"))
       paragraph(
           "COBERTURA PARCIAL: algumas fontes não foram consultadas. Isso não significa que o link é"
@@ -502,6 +538,7 @@ public final class MainActivity extends Activity {
                             null,
                             () -> api.call("/analyses/" + selected.getString("id"), "DELETE", null),
                             r -> {
+                              localHistory.remove(selected.optString("id"));
                               selected = null;
                               history();
                             }))
@@ -517,7 +554,8 @@ public final class MainActivity extends Activity {
         () -> api.call("/analyses?days=365&size=15&page=" + historyPage, "GET", null),
         r -> {
           JSONArray rows = r.getJSONArray("items");
-          if (rows.length() == 0)
+          localHistory.save(rows);
+          if (rows.length() == 0 && localHistory.list().length() == 0)
             paragraph("Nenhuma análise por aqui ainda. Faça sua primeira verificação no início.");
           for (int i = 0; i < rows.length(); i++) {
             JSONObject row = rows.getJSONObject(i);
@@ -536,6 +574,17 @@ public final class MainActivity extends Activity {
                           selected = a;
                           result();
                         }));
+          }
+          if (rows.length() == 0) {
+            JSONArray cached = localHistory.list();
+            if (cached.length() > 0) {
+              heading("Cópia local disponível");
+              paragraph("A API retornou histórico vazio. Estas análises foram guardadas neste aparelho em uma consulta anterior.");
+              for (int i=0;i<cached.length();i++) {
+                JSONObject row=cached.optJSONObject(i);
+                if(row!=null) button(row.optString("domain")+" · "+risk(row.optString("risk"))+" · "+row.optInt("score")+"/100", () -> { selected=row; result(); });
+              }
+            }
           }
           if (historyPage > 0)
             button(
@@ -632,6 +681,13 @@ public final class MainActivity extends Activity {
   private void account() {
     shell("Sua segurança, em camadas.", true);
     if(user.optBoolean("mfa_required")) paragraph("O segundo fator é obrigatório. Guarde os códigos de recuperação fora deste aparelho.");
+    ImageView avatar=new ImageView(this); avatar.setContentDescription("Avatar do perfil"); avatar.setScaleType(ImageView.ScaleType.CENTER_CROP);
+    android.graphics.Bitmap avatarBitmap=avatarStore.load();
+    if(avatarBitmap!=null) avatar.setImageBitmap(avatarBitmap); else { avatar.setImageDrawable(new android.graphics.drawable.ColorDrawable(Color.rgb(216,232,225))); avatar.setContentDescription("Avatar padrão"); }
+    LinearLayout.LayoutParams avatarLp=new LinearLayout.LayoutParams(dp(96),dp(96)); avatarLp.setMargins(0,0,0,dp(12)); body.addView(avatar,avatarLp);
+    button("Escolher avatar da galeria", () -> { Intent picker=new Intent(Intent.ACTION_GET_CONTENT); picker.setType("image/*"); startActivityForResult(Intent.createChooser(picker,"Escolher foto de perfil"),7101); });
+    button("Tirar foto para avatar", () -> { if(getPackageManager().hasSystemFeature("android.hardware.camera")){ Intent camera=new Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE); if(camera.resolveActivity(getPackageManager())!=null) startActivityForResult(camera,7102); else status.setText("Nenhum aplicativo de câmera disponível."); } else status.setText("Este dispositivo não possui câmera."); });
+    if(avatarBitmap!=null) button("Remover avatar", () -> { avatarStore.clear(); account(); });
     body.addView(text(user.optString("name"), 20, ink, true));
     paragraph(user.optString("email"));
     paragraph("Segundo fator: " + (user.optBoolean("mfa_enabled") ? "ativo" : "ainda não ativado"));
@@ -703,7 +759,7 @@ public final class MainActivity extends Activity {
     EditText next =
         field(
             "Nova senha",
-            "Pelo menos 12 caracteres",
+            "Pelo menos 8 caracteres",
             InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
     button(
         "Alterar senha e encerrar sessões",
@@ -746,5 +802,21 @@ public final class MainActivity extends Activity {
                   selected = null;
                   auth(false);
                 }));
+  }
+
+  @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode,resultCode,data);
+    if(resultCode!=RESULT_OK || data==null) return;
+    android.graphics.Bitmap bitmap=null;
+    if(requestCode==7101 && data.getData()!=null) avatarStore.save(data.getData());
+    else if(requestCode==7102 && data.getExtras()!=null) {
+      Object value=data.getExtras().get("data");
+      if(value instanceof android.graphics.Bitmap) bitmap=(android.graphics.Bitmap)value;
+      if(bitmap!=null) {
+        try(java.io.FileOutputStream out=openFileOutput("profile-avatar.jpg",MODE_PRIVATE)){ bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG,86,out); }
+        catch(Exception e){ status.setText("Não foi possível salvar a foto."); return; }
+      }
+    }
+    account();
   }
 }

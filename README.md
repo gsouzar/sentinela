@@ -1,5 +1,7 @@
 # Sentinela
 
+**Equipe que vai gravar a aplicação web:** siga o [roteiro de vídeo de até 4 minutos](docs/ROTEIRO-VIDEO-WEB-4-MIN.md), com preparo da conta, falas, tempos e alternativas para o monitoramento. Os [documentos acadêmicos para revisão](docs/entrega/README.md) também estão disponíveis em Word e PDF.
+
 **Continuidade e contexto para outra IA:** comece em [docs/CONTEXTO-COMPLETO.md](docs/CONTEXTO-COMPLETO.md), consulte [estado atual](docs/ESTADO-ATUAL.md), [manual operacional completo](docs/OPERACAO-COMPLETA.md) e [mapa técnico](docs/MAPA-TECNICO.md). Migração e validação têm relatórios próprios; planos antigos não comprovam o estado atual.
 
 **Publicação:** [GitHub + Vercel + API Java no Render (modelo de implantação)](docs/PUBLICAR-GITHUB-VERCEL.md). O modelo gratuito é para demonstração, com limites de disponibilidade e retenção. A instalação atual usa PostgreSQL no Neon após a migração; confira docs/ESTADO-ATUAL.md.
