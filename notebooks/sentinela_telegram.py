@@ -5,6 +5,7 @@ import re
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
 CHAT_UNAVAILABLE = 'Não consegui conectar ao assistente agora. Tente novamente em instantes. Você também pode enviar um link para análise.'
@@ -104,6 +105,9 @@ class Bot:
                 print('API: resposta do chat fora do formato esperado.')
                 return CHAT_UNAVAILABLE
             return answer
+        except HTTPError as exc:
+            print(f'API: chat recusado com HTTP {exc.code}; nenhum corpo ou segredo foi registrado.')
+            return CHAT_UNAVAILABLE
         except (OSError, ValueError, KeyError, TypeError, IndexError):
             print('API: chat indisponível ou resposta inválida; nenhum segredo foi registrado.')
             return CHAT_UNAVAILABLE
