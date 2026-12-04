@@ -26,7 +26,7 @@ public class ChatController {
           + "firewalls?|criptografia|backups?|incidente digital|seguranca digital|"
           + "seguranca da informacao|engenharia social|ataques? (?:digital|virtuais?|controlados?)|lgpd)\\b");
   private static final java.util.regex.Pattern FOLLOW_UP = java.util.regex.Pattern.compile(
-      "(?:e )?(?:por qu[eê](?: (?:isso|deu essa pontuacao|deu esse resultado))?|"
+      "(?:e )?(?:por qu[eê](?: (?:isso|essa pontuacao|deu essa pontuacao|deu esse resultado))?|"
           + "como (?:eu |me |eu me )?(?:protejo|prevenir|evitar)(?: isso)?|"
           + "pode (?:explicar melhor|dar um exemplo)|o que (?:isso significa|eu faco agora)|"
           + "qual (?:o risco|a pontuacao))");
