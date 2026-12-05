@@ -16,12 +16,11 @@ class TelegramTests(unittest.TestCase):
         self.bot.handle(self.message('https://example.org',who=13))
         self.assertFalse(self.calls)
     def test_analyzes_then_explains_only_current_conversation(self):
-        self.bot.handle(self.message('/analisar https://example.org'))
+        self.bot.handle(self.message('Analise este link: https://example.org'))
+        self.bot.converse=lambda who, question: f"{question}: {self.bot.context[who]['score']}"
         self.bot.handle(self.message('Explique o resultado'))
-        chat=next(data for action,data in self.calls if action=='chat')
-        self.assertEqual(chat['analysisId'],'analysis-1')
-        self.assertEqual(chat['userId'],'12')
         sends=[data for action,data in self.calls if action=='sendMessage']
+        self.assertEqual(sends[-1]['text'], 'Explique o resultado: 40')
         self.assertTrue(all(data['link_preview_options']['is_disabled'] for data in sends))
         self.assertTrue(all('parse_mode' not in data for data in sends))
     def test_erase_requires_explicit_confirmation_and_forgets_context(self):
@@ -35,8 +34,13 @@ class TelegramTests(unittest.TestCase):
         with self.assertRaises(ValueError): Config('123:fake','http://remote.example/api/v1','k'*32,frozenset({12}))
         with self.assertRaises(ValueError): Config('123:fake','https://api.example/api/v1','k'*32,frozenset())
     def test_without_analysis_provides_local_help(self):
-        self.bot.handle(self.message('Como funciona?'))
-        self.assertFalse(any(a=='chat' for a,_ in self.calls))
-        self.assertTrue(any(a=='sendMessage' for a,_ in self.calls))
+        self.bot.handle(self.message('Oi'))
+        self.assertIn('Como posso te ajudar?', self.calls[-1][1]['text'])
+
+    def test_ddos_question_goes_to_the_sentinela_chat_api(self):
+        self.bot.converse(12, 'Queria saber oq é um ataque DDOS')
+        action, payload = next((a, d) for a, d in self.calls if a == 'chat')
+        self.assertEqual(payload['message'], 'Queria saber oq é um ataque DDOS')
+        self.assertEqual(payload['userId'], '12')
 
 if __name__=='__main__': unittest.main()

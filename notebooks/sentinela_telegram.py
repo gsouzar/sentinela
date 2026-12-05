@@ -1,12 +1,28 @@
-"""Telegram privado -> API Java -> explicador local/Colab. Não executa links."""
+"""Telegram privado -> API Java -> chat e análise do Sentinela. Não executa links."""
 import json
 import os
+import re
 import time
 from dataclasses import dataclass
 from urllib.parse import urlsplit
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, HTTPRedirectHandler
 
-
+CHAT_UNAVAILABLE = 'Não consegui conectar ao assistente agora. Tente novamente em instantes. Você também pode enviar um link para análise.'
+GREETING = 'Oi, tudo bem? Como posso te ajudar?'
+ASK_FOR_LINK = 'Claro! Cola o link aqui que eu analiso. Depois, se quiser, te explico o resultado.'
+REQUEST_ANALYSIS = re.compile(
+    r'(?:(?:eu )?(?:quero|queria|gostaria de) (?:que você )?|'
+    r'(?:você )?pode |me ajuda a )?'
+    r'(?:analisar|analise|verificar|verifique|checar) (?:um|meu|esse|este|o) link[.!?]*',
+    flags=re.I,
+)
+ASKS_ABOUT_LINKS = re.compile(
+    r'(?:(?:e )?(?:você|voce|vc|tu|o sentinela) )?(?:também |tambem |tb )?'
+    r'(?:analisa|verifica|checa|(?:pode|consegue|sabe) (?:analisar|verificar|checar)) '
+    r'(?:(?:um|meu|esse|este|o|os) )?(?:links?|urls?)(?: (?:também|tambem|tb))?[.!?]*',
+    flags=re.I,
+)
 class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
@@ -32,8 +48,11 @@ class Config:
 
     @classmethod
     def from_env(cls):
+        api_base = (os.environ.get('SENTINELA_API_BASE') or
+                    os.environ.get('SENTINELA_API_URL') or
+                    'http://127.0.0.1:8080/api/v1')
         return cls(os.environ.get('TELEGRAM_BOT_TOKEN', ''),
-                   os.environ.get('SENTINELA_API_BASE', 'http://127.0.0.1:8080/api/v1').rstrip('/'),
+                   api_base.rstrip('/'),
                    os.environ.get('TELEGRAM_API_KEY', ''),
                    frozenset(int(x.strip()) for x in os.environ.get('TELEGRAM_ALLOWED_USER_IDS', '').split(',') if x.strip()))
 
@@ -41,7 +60,7 @@ class Config:
 class Bot:
     def __init__(self, config):
         self.config = config
-        self.context = {}  # IDs de análises; nunca guarda tokens humanos nem URL em disco.
+        self.context = {}
         self.opener = build_opener(NoRedirect)
 
     def post(self, url, data, headers=None, timeout=20):
@@ -69,6 +88,30 @@ class Bot:
         self.telegram('sendMessage', {'chat_id': chat, 'text': text[:4000],
                       'link_preview_options': {'is_disabled': True}})
 
+    def converse(self, who, question):
+        if question.casefold().rstrip('!.? ') in {'oi', 'olá', 'ola', 'bom dia', 'boa tarde', 'boa noite'}:
+            return GREETING
+        if REQUEST_ANALYSIS.fullmatch(question) or ASKS_ABOUT_LINKS.fullmatch(question):
+            return ASK_FOR_LINK
+        question = re.sub(r'https?://\S+', '[link omitido]', question, flags=re.I)
+        try:
+            context = self.context.get(who) or {}
+            result = self.backend('chat', {
+                'chatId': str(who), 'userId': str(who), 'message': question,
+                'analysisId': context.get('id'),
+            })
+            answer = result.get('answer')
+            if not isinstance(answer, str) or not 1 <= len(answer.strip()) <= 3000:
+                print('API: resposta do chat fora do formato esperado.')
+                return CHAT_UNAVAILABLE
+            return answer
+        except HTTPError as exc:
+            print(f'API: chat recusado com HTTP {exc.code}; nenhum corpo ou segredo foi registrado.')
+            return CHAT_UNAVAILABLE
+        except (OSError, ValueError, KeyError, TypeError, IndexError):
+            print('API: chat indisponível ou resposta inválida; nenhum segredo foi registrado.')
+            return CHAT_UNAVAILABLE
+
     def handle(self, update):
         msg = update.get('message', {})
         chat, sender = msg.get('chat', {}), msg.get('from', {})
@@ -84,11 +127,12 @@ class Bot:
             return
         data = {'chatId': str(who), 'userId': str(who)}
         if text in ('/start', '/help', '/ajuda'):
-            self.send(who, 'Sou o Sentinela. Envie um link HTTP(S) ou /analisar LINK. Depois pergunte sobre o resultado. '
+            self.send(who, 'Sou o Sentinela. Pergunte sobre cibersegurança, crimes digitais e o projeto, ou envie um link HTTP(S) para análise. '
                       'O score não garante segurança. /privacidade explica os dados; /apagar CONFIRMAR remove o histórico na API. '
                       'Nunca envie senhas, códigos 2FA, dados bancários ou links com segredos. Não uso sua conta do site.')
         elif text == '/privacidade':
-            self.send(who, 'Mensagens passam pelo Telegram. Na API, uma identidade técnica pseudônima guarda análises e perguntas; '
+            self.send(who, 'Mensagens passam pelo Telegram e perguntas são enviadas à API Sentinela, que usa Groq quando configurado. '
+                      'Na API, uma identidade técnica pseudônima guarda análises e histórico do chat; '
                       'query e fragmento são removidos dos links. Reputação/Colab podem receber dados conforme configuração. '
                       '/apagar CONFIRMAR remove análises e chat da API, mas não mensagens do Telegram nem auditoria técnica. '
                       'Apague a conversa também no aplicativo Telegram.')
@@ -99,23 +143,23 @@ class Bot:
             self.backend('erase', data)
             self.context.pop(who, None)
             self.send(who, 'Análises e chat removidos da API. Para remover mensagens no Telegram, apague a conversa no aplicativo.')
-        elif text.startswith(('https://', 'http://', '/analisar ')):
-            link = text[len('/analisar '):].strip() if text.startswith('/analisar ') else text
+        elif (match := re.fullmatch(
+                r'(?:(?:/analisar|(?:pode )?(?:analisar|analise|verificar|verifique)(?: (?:este|esse|o) link)?[:?]?'
+                r'|(?:é |aqui está )?(?:esse|este|o link|esse aqui|este aqui)[:?]?)\s+)?'
+                r'(https?://\S+)', text, flags=re.I)):
+            link = match.group(1)
             result = self.backend('analyze', {**data, 'url': link})
-            self.context[who] = result['id']
+            self.context[who] = {k: result[k] for k in ('id', 'score', 'risk', 'coverage', 'indicators') if k in result}
             self.send(who, f"Análise concluída: {result['risk']} · {result['score']}/100.\n"
                       f"Cobertura: {result.get('coverage', 'PARTIAL')}. Score não é probabilidade nem garantia.\n" +
                       '\n'.join('• ' + i['title'] + ': ' + i['explanation'] for i in result.get('indicators', [])) +
                       '\nPergunte sobre os indicadores. Confirme solicitações pelo canal oficial.')
         elif text.startswith('/'):
             self.send(who, 'Comandos: /ajuda, /analisar LINK, /privacidade e /apagar CONFIRMAR.')
-        elif who not in self.context:
-            self.send(who, 'Envie primeiro um link para receber uma explicação contextual. Use /ajuda para ver os comandos.')
         elif len(text) > 1500:
             self.send(who, 'Envie uma pergunta com até 1500 caracteres.')
         else:
-            result = self.backend('chat', {**data, 'message': text, 'analysisId': self.context[who]})
-            self.send(who, result['answer'])
+            self.send(who, self.converse(who, text))
 
     def run(self):
         # Não derruba webhook existente nem descarta mensagens pendentes silenciosamente.

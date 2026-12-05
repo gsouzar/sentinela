@@ -109,6 +109,10 @@ export default function Workspace() {
       window.removeEventListener("sentinela:unauthorized", resetSession);
   }, [resetSession]);
   useEffect(() => {
+    if (new URLSearchParams(window.location.hash.slice(1)).has("recuperar")) {
+      setBoot(false);
+      return;
+    }
     api<User>("/me")
       .then((u) => {
         setUser(u);
@@ -801,6 +805,7 @@ export default function Workspace() {
           {page === "chat" && (
             <Chat
               selected={selected}
+              onAnalysis={setSelected}
               clearSelection={() => setSelected(null)}
             />
           )}

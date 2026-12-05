@@ -41,7 +41,7 @@ public class AuthController {
   public record Register(
       @NotBlank @Size(max = 80) String name,
       @NotBlank @Email @Size(max = 254) String email,
-      @NotNull @Size(min = 12, max = 128) String password) {}
+      @NotNull @Size(min = 8, max = 128) String password) {}
 
   public record Login(
       @NotBlank @Email @Size(max = 254) String email,
@@ -348,7 +348,7 @@ public class AuthController {
 
   public record ChangePassword(
       @NotNull @Size(max = 128) String password,
-      @NotNull @Size(min = 12, max = 128) String newPassword,
+      @NotNull @Size(min = 8, max = 128) String newPassword,
       @Size(max = 40) String code) {}
 
   @PostMapping("/me/password")

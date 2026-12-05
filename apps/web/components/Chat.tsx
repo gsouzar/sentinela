@@ -3,12 +3,18 @@ import { useState, useEffect, useRef } from "react";
 import { MessageSquare, ArrowUp, ShieldCheck, X, Trash2 } from "lucide-react";
 import { api, Analysis, riskLabel } from "../lib/api";
 type Message = { id: string; question: string; answer: string; mode: string };
+const linkRequest =
+  /^(?:(?:eu )?(?:quero|queria|gostaria de) |(?:você |vc )?(?:pode |consegue )?)?(?:analisar|analisa|verificar|verifica|checar|checa) (?:(?:um|meu|esse|este|o|os) )?(?:links?|urls?)(?: (?:também|tb))?[.!?]*$/i;
+const linkMessage =
+  /^(?:(?:\/analisar|analise(?: (?:este|esse|o) link)?|(?:esse|este) aqui|(?:é )?(?:esse|este|o link))[:?]?\s+)?(https?:\/\/\S+)$/i;
 export default function Chat({
   selected,
   clearSelection,
+  onAnalysis,
 }: {
   selected: Analysis | null;
   clearSelection: () => void;
+  onAnalysis: (analysis: Analysis) => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]),
     [text, setText] = useState(""),
@@ -17,7 +23,15 @@ export default function Chat({
   const end = useRef<HTMLDivElement>(null);
   useEffect(() => {
     api<Message[]>("/chat")
-      .then((x) => setMessages(x.reverse()))
+      .then((history) =>
+        setMessages((current) => {
+          const ids = new Set(current.map(({ id }) => id));
+          return [
+            ...history.reverse().filter(({ id }) => !ids.has(id)),
+            ...current,
+          ];
+        }),
+      )
       .catch((x) => setError(x.message));
   }, []);
   async function send(e: React.FormEvent) {
@@ -26,12 +40,47 @@ export default function Chat({
     setBusy(true);
     setError("");
     try {
-      const r = await api<{ id: string; answer: string; mode: string }>(
-        "/chat",
-        "POST",
-        { message: text, analysisId: selected?.id },
-      );
-      setMessages((m) => [...m, { ...r, question: text }]);
+      const question = text.trim();
+      const link = question.match(linkMessage)?.[1];
+      let response: Message;
+      if (link) {
+        const analysis = await api<Analysis>("/analyses", "POST", {
+          url: link,
+        });
+        onAnalysis(analysis);
+        const details = analysis.indicators.map(
+          ({ title, explanation }) => `• ${title}: ${explanation}`,
+        );
+        response = {
+          id: crypto.randomUUID(),
+          question: "Analisar link",
+          mode: "LINK_ANALYSIS",
+          answer: [
+            `Analisei ${analysis.domain}. ${riskLabel[analysis.risk]} · ${analysis.score}/100.`,
+            ...details,
+            "O score não é uma garantia. Se quiser, pergunte o que pesou no resultado.",
+          ].join("\n"),
+        };
+      } else if (
+        /^(oi|olá|ola|bom dia|boa tarde|boa noite)[.!?]*$/i.test(question) ||
+        linkRequest.test(question)
+      ) {
+        response = {
+          id: crypto.randomUUID(),
+          question,
+          mode: "GUIDANCE",
+          answer: linkRequest.test(question)
+            ? "Claro! Cola o link aqui que eu analiso. Depois, se quiser, te explico o resultado."
+            : "Oi, tudo bem? Como posso te ajudar?",
+        };
+      } else {
+        const result = await api<Omit<Message, "question">>("/chat", "POST", {
+          message: question,
+          analysisId: selected?.id,
+        });
+        response = { ...result, question };
+      }
+      setMessages((m) => [...m, response]);
       setText("");
       setTimeout(() => end.current?.scrollIntoView({ block: "nearest" }), 30);
     } catch (x) {
@@ -97,8 +146,8 @@ export default function Chat({
                 <MessageSquare size={34} />
                 <h3>Como posso ajudar?</h3>
                 <p>
-                  Posso explicar uma análise ou orientar sobre golpes, senhas e
-                  hábitos mais seguros.
+                  Posso explicar uma análise ou responder dúvidas sobre
+                  cibersegurança. Evite enviar senhas e dados pessoais.
                 </p>
               </div>
             )}
@@ -108,11 +157,17 @@ export default function Chat({
                 <div className="assistant-label">
                   <ShieldCheck size={15} /> SENTINELA{" "}
                   <span>
-                    {m.mode === "COLAB"
-                      ? "COLAB"
-                      : m.mode === "LOCAL_FALLBACK"
-                        ? "EXPLICADOR LOCAL · FALLBACK"
-                        : "EXPLICADOR LOCAL"}
+                    {m.mode === "GROQ"
+                      ? "ASSISTENTE IA"
+                      : m.mode === "LINK_ANALYSIS"
+                        ? "ANÁLISE DO LINK"
+                        : m.mode === "GUIDANCE"
+                          ? null
+                          : m.mode === "COLAB"
+                            ? "COLAB"
+                            : m.mode === "LOCAL_FALLBACK"
+                              ? "EXPLICADOR LOCAL · FALLBACK"
+                              : "EXPLICADOR LOCAL"}
                   </span>
                 </div>
                 <div className="message assistant-message">{m.answer}</div>

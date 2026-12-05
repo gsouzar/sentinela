@@ -1,6 +1,8 @@
 # Sentinela no Telegram
 
-O bot recebe links, envia à API Java e responde com score, cobertura e indicadores. Perguntas posteriores usam a análise da mesma conversa. Se `COLAB_CHAT_URL` estiver configurado na API, o assistente usa o Colab; caso contrário, a explicação é local. A conta técnica Telegram é independente da conta humana do site/app e não conhece senha ou 2FA dela.
+O bot conversa sobre cibersegurança, golpes digitais e o projeto, além de analisar links. Tanto perguntas em linguagem natural quanto análises passam pela API Java do Sentinela, para usar o mesmo assistente e os mesmos limites de segurança do site. A API usa Groq quando configurado; a chave Groq fica somente no serviço da API. Ao explicar uma análise, o bot envia à API o ID da análise da conversa. A conta técnica Telegram é independente da conta humana do site/app e não conhece senha ou 2FA dela.
+
+**Atualização de 05/12/2026:** o chat da API deixou de depender de uma lista curta de palavras para decidir se uma pergunta chega ao modelo. Com Groq configurado, perguntas livres sobre qualquer conceito de cibersegurança e crimes digitais, incluindo ambientes controlados, e perguntas de acompanhamento são enviadas ao modelo. O próprio assistente deve recusar temas claramente alheios, como futebol. Isso é configuração de comportamento e roteamento, não treinamento adicional dos pesos do modelo. Sem resposta da Groq, o chat informa indisponibilidade; uma análise de link ainda pode receber a explicação local calculada pela API. O site e o Telegram usam essa mesma rota da API, portanto é necessário publicar a API atualizada para a mudança aparecer nos dois.
 
 ## 1. Criar o bot e obter seu ID
 
@@ -54,16 +56,19 @@ A mesma chave precisa ser informada nos dois terminais. O primeiro comando de ge
 ## 4. Testar no Telegram
 
 1. Envie `/start`.
-2. Envie `/analisar https://example.org`.
-3. Pergunte `Por que essa pontuação?`.
-4. Envie `/privacidade` para entender onde os dados ficam.
-5. `/apagar` apenas explica a confirmação. `/apagar CONFIRMAR` remove análises e chat dessa identidade na API. Mensagens no Telegram e auditoria técnica devem ser tratadas separadamente.
+2. Pergunte `O que é phishing?` e depois `Como eu me protejo?`.
+3. Pergunte `Queria saber oq é um ataque DDOS` para conferir abreviação e linguagem natural.
+4. Pergunte `O que é um ataque em ambiente controlado?`, `O que é defesa em profundidade?` e depois `Como isso ajuda uma empresa?` para verificar conceitos que não dependem de frases pré-cadastradas.
+5. Envie `/analisar https://example.org` e depois pergunte `Por que essa pontuação?`.
+6. Pergunte algo fora do escopo, como `Qual é a capital da França?`; o bot deve recusar.
+7. Envie `/privacidade` para entender onde os dados ficam.
+8. `/apagar` apenas explica a confirmação. `/apagar CONFIRMAR` remove análises e chat dessa identidade na API. Mensagens no Telegram e auditoria técnica devem ser tratadas separadamente.
 
-O bot só responde aos IDs autorizados em conversa privada. Não ativa login humano nem lê dados de contas do web/mobile. Mensagens do bot usam texto simples e previews de links desativados. A pontuação continua sendo do Java; Groq não determina risco.
+O bot só responde aos IDs autorizados em conversa privada. Não ativa login humano nem lê dados de contas do web/mobile. Mensagens do bot usam texto simples e previews de links desativados. A pontuação continua sendo do Java; Groq não determina risco. Na hospedagem Northflank, cadastre `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_KEY`, `TELEGRAM_ALLOWED_USER_IDS` e `SENTINELA_API_URL` (ou `SENTINELA_API_BASE`) no serviço `sentinela-telegram`. Não cadastre a chave Groq nesse serviço; ela permanece apenas na API Java.
 
 ## 5. Rodar o bot pelo Google Colab
 
-Abra `notebooks/Sentinela_Telegram_Colab.ipynb`. Envie `sentinela_telegram.py` e cadastre no painel **Secrets**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_KEY`, `TELEGRAM_ALLOWED_USER_IDS` e `SENTINELA_API_BASE`.
+Abra `notebooks/Sentinela_Telegram_Colab.ipynb`. Envie `sentinela_telegram.py` e cadastre no painel **Secrets**: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_API_KEY`, `TELEGRAM_ALLOWED_USER_IDS` e `SENTINELA_API_BASE` (ou `SENTINELA_API_URL`). O Groq é chamado pela API Java; não é necessário duplicar a chave Groq no notebook.
 
 **O Colab não acessa a API pelo `localhost` do seu computador.** Para esse cenário, a API precisa de um endereço HTTPS acessível pelo Colab. Use hospedagem ou um túnel temporário autenticado pela chave da integração. Se usar um túnel, sua URL deve terminar em `/api/v1` e o tráfego público exige os cuidados de segurança do projeto. Para demonstração simples, execute o bot localmente e mantenha apenas o explicador no Colab.
 
@@ -71,6 +76,6 @@ Execute a última célula enquanto quiser manter o bot ligado; o runtime pode ex
 
 ## Limites e fontes
 
-Testes automatizados usam transportes simulados; não foi usado token real nem enviada mensagem por esta entrega. A lista de IDs limita a demonstração. Não há vinculação automática entre identidade Telegram e conta do site, nem painel para recuperar acesso ao bot. Perguntas precisam de uma análise anterior; o contexto ativo em memória se perde ao reiniciar, embora as análises continuem na API até exclusão. Mensagens passam pela infraestrutura Telegram. O código não registra token, URL de requisição nem conteúdo de mensagem em seus logs.
+Testes automatizados usam transportes simulados; não foi usado token real nem enviada mensagem por esta entrega. A lista de IDs limita a demonstração. Não há vinculação automática entre identidade Telegram e conta do site, nem painel para recuperar acesso ao bot. O histórico de perguntas e análises é mantido pela API com uma identidade técnica pseudônima até exclusão; a conversa visível do Telegram é separada. Mensagens passam pela infraestrutura Telegram. O código não registra token, URL de requisição nem conteúdo de mensagem em seus logs.
 
 Referências consultadas: [BotFather e recursos oficiais](https://core.telegram.org/bots/features#botfather), [getUpdates e Bot API](https://core.telegram.org/bots/api#getupdates). O polling evita precisar publicar um webhook para o Telegram; a API Java ainda precisa estar acessível a partir do processo Python.

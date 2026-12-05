@@ -14,7 +14,8 @@ import org.springframework.test.web.servlet.MockMvc;
     properties = {
       "spring.datasource.url=${TEST_DATABASE_URL:jdbc:h2:mem:tests;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}",
       "sentinela.demo=true", "sentinela.require-mfa=false",
-      "sentinela.encryption-key=test-only-encryption-key-not-for-production"
+      "sentinela.encryption-key=test-only-encryption-key-not-for-production",
+      "GROQ_API_KEY=", "GROQ_MODEL="
     })
 @AutoConfigureMockMvc
 @org.springframework.test.context.TestExecutionListeners(
@@ -33,6 +34,47 @@ class ApiFlowTest {
 
   @Autowired MockMvc mvc;
   @Autowired ObjectMapper json;
+
+  @Test
+  void unavailableModelDoesNotMisclassifyUnfamiliarCybersecurityQuestions() throws Exception {
+    String session = token("chat-scope-" + System.nanoTime() + "@example.org");
+    for (String question : java.util.List.of(
+        "O que é um ataque em ambiente controlado?", "Explique defesa em profundidade",
+        "O que é um SOC?", "palmeiras tem mundial?")) {
+      mvc.perform(post("/api/v1/chat")
+          .header("Authorization", "Bearer " + session)
+          .contentType("application/json")
+          .content(json.writeValueAsString(java.util.Map.of("message", question))))
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.mode").value("UNAVAILABLE"))
+          .andExpect(jsonPath("$.answer").value(
+              org.hamcrest.Matchers.containsString("indisponível")));
+    }
+  }
+
+  @Test
+  void recoveryTokenIsSingleUseAndRevokesSessions() throws Exception {
+    String email = "reset-" + System.nanoTime() + "@example.org";
+    String session = token(email);
+    String id = store.one("SELECT id FROM app_users WHERE email=?", email).get("id").toString();
+    String reset = java.util.UUID.randomUUID().toString();
+    store.jdbc().update("INSERT INTO password_reset_tokens VALUES (?,?,?)",
+        Crypto.hash(reset), id, System.currentTimeMillis() + 60000);
+    String body = json.writeValueAsString(java.util.Map.of("token", reset, "password", "Nova8!ab"));
+    mvc.perform(post("/api/v1/auth/recovery/reset")
+        .header("X-Sentinela-Client", "android").contentType("application/json").content(body))
+        .andExpect(status().isOk());
+    mvc.perform(post("/api/v1/auth/recovery/reset")
+        .header("X-Sentinela-Client", "android").contentType("application/json").content(body))
+        .andExpect(status().isBadRequest());
+    mvc.perform(get("/api/v1/me").header("Authorization", "Bearer " + session))
+        .andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/v1/auth/login").header("X-Sentinela-Client", "android")
+        .contentType("application/json").content(json.writeValueAsString(
+            java.util.Map.of("email", email, "password", "Nova8!ab"))))
+        .andExpect(status().isOk());
+  }
+
 
   String token(String email) throws Exception {
     var s =
