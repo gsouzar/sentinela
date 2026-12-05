@@ -14,7 +14,8 @@ import org.springframework.test.web.servlet.MockMvc;
     properties = {
       "spring.datasource.url=${TEST_DATABASE_URL:jdbc:h2:mem:tests;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}",
       "sentinela.demo=true", "sentinela.require-mfa=false",
-      "sentinela.encryption-key=test-only-encryption-key-not-for-production"
+      "sentinela.encryption-key=test-only-encryption-key-not-for-production",
+      "GROQ_API_KEY=", "GROQ_MODEL="
     })
 @AutoConfigureMockMvc
 @org.springframework.test.context.TestExecutionListeners(
@@ -35,25 +36,19 @@ class ApiFlowTest {
   @Autowired ObjectMapper json;
 
   @Test
-  void refusesOffTopicChatAfterCybersecurityQuestion() throws Exception {
+  void unavailableModelDoesNotMisclassifyUnfamiliarCybersecurityQuestions() throws Exception {
     String session = token("chat-scope-" + System.nanoTime() + "@example.org");
     for (String question : java.util.List.of(
-        "O que é phishing?", "Como eu me protejo?", "palmeiras", "palmeiras tem mundial?",
-        "Qual é a capital da França?")) {
-      boolean allowed = question.contains("phishing") || question.contains("protejo");
-      var response = mvc.perform(post("/api/v1/chat")
+        "O que é um ataque em ambiente controlado?", "Explique defesa em profundidade",
+        "O que é um SOC?", "palmeiras tem mundial?")) {
+      mvc.perform(post("/api/v1/chat")
           .header("Authorization", "Bearer " + session)
           .contentType("application/json")
           .content(json.writeValueAsString(java.util.Map.of("message", question))))
-          .andExpect(status().isOk());
-      if (allowed) {
-        response.andExpect(jsonPath("$.mode").value(
-            org.hamcrest.Matchers.not("REFUSED")));
-      } else {
-        response.andExpect(jsonPath("$.mode").value("REFUSED"))
-            .andExpect(jsonPath("$.answer").value(
-                org.hamcrest.Matchers.containsString("fora do meu escopo")));
-      }
+          .andExpect(status().isOk())
+          .andExpect(jsonPath("$.mode").value("UNAVAILABLE"))
+          .andExpect(jsonPath("$.answer").value(
+              org.hamcrest.Matchers.containsString("indisponível")));
     }
   }
 
