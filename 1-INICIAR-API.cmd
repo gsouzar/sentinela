@@ -20,5 +20,27 @@ set "DEMO_MODE=true"
 echo API Sentinela: mantenha este terminal aberto. Ctrl+C encerra.
 echo Modo demonstracao: base sintetica .test habilitada.
 cd services\api
-"%JAVA_CMD%" -jar "..\..\dist\sentinela-api.jar" --server.address=127.0.0.1
+"%JAVA_CMD%" -version >nul 2>nul
+if errorlevel 1 (
+ echo Java 21 nao encontrado. Instale o JDK 21 e confira JAVA_HOME. Veja README.md.
+ pause
+ exit /b 1
+)
+set "API_JAR=..\..\dist\sentinela-api.jar"
+if not exist "%API_JAR%" (
+ echo JAR nao encontrado. Compilando a API a partir do codigo-fonte...
+ call mvnw.cmd -DskipTests package
+ if errorlevel 1 (
+  echo Falha na compilacao da API. Confira Java 21 e a conexao com a internet.
+  pause
+  exit /b 1
+ )
+ set "API_JAR=target\sentinela-api-1.0.0.jar"
+)
+if not exist "%API_JAR%" (
+ echo JAR da API nao encontrado apos a compilacao.
+ pause
+ exit /b 1
+)
+"%JAVA_CMD%" -jar "%API_JAR%" --server.address=127.0.0.1
 pause

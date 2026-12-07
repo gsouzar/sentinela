@@ -785,9 +785,9 @@ export default function Sites() {
               )}
               <p className="mon-footnote">
                 Envie para <code>/api/v1/ingest/events</code> no servidor
-                Sentinela com <code>X-Sentinela-Site-Key</code>. Consulte
-                docs/MONITORAMENTO.md e o conector Java. Nunca coloque a chave
-                no JavaScript público do cliente.
+                Sentinela com <code>X-Sentinela-Site-Key</code>, a partir do
+                backend do site monitorado. Nunca coloque a chave no JavaScript
+                público do cliente.
               </p>
             </section>
           </div>
@@ -798,8 +798,8 @@ export default function Sites() {
             </div>
             {!data.events.length ? (
               <p>
-                Nenhum evento recebido. Instale o conector para receber relatos;
-                o monitor externo não consegue observar seus logs internos.
+                Nenhum evento recebido. Integre o backend do seu site para
+                enviar relatos; o monitor externo não observa seus logs internos.
               </p>
             ) : (
               <div className="table-scroll">

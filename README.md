@@ -1,92 +1,94 @@
 # Sentinela
 
-**Equipe que vai gravar a aplicação web:** siga o [roteiro de vídeo de até 4 minutos](docs/ROTEIRO-VIDEO-WEB-4-MIN.md), com preparo da conta, falas, tempos e alternativas para o monitoramento. Os [documentos acadêmicos para revisão](docs/entrega/README.md) também estão disponíveis em Word e PDF.
+Projeto acadêmico de análise de links e acompanhamento de sites cadastrados. O site é feito em Next.js; a API, em Java 21 com Spring Boot; e o aplicativo Android, em Java nativo. O site e o app usam a mesma API. A análise produz indicadores e pontuação por critérios; ela não garante que um endereço seja seguro nem prova que houve ataque.
 
-**Continuidade e contexto para outra IA:** comece em [docs/CONTEXTO-COMPLETO.md](docs/CONTEXTO-COMPLETO.md), consulte [estado atual](docs/ESTADO-ATUAL.md), [manual operacional completo](docs/OPERACAO-COMPLETA.md) e [mapa técnico](docs/MAPA-TECNICO.md). Migração e validação têm relatórios próprios; planos antigos não comprovam o estado atual.
+Este repositório contém o código necessário para executar **site, API e Android**, além dos testes e arquivos de implantação. Não contém banco de produção, senhas, chaves, contas prontas ou APK compilado.
 
-**Publicação:** [GitHub + Vercel + API Java no Render (modelo de implantação)](docs/PUBLICAR-GITHUB-VERCEL.md). O modelo gratuito é para demonstração, com limites de disponibilidade e retenção. A instalação atual usa PostgreSQL no Neon após a migração; confira docs/ESTADO-ATUAL.md.
+## O que abrir
 
-**2FA por QR code no site:** ADMIN e usuário podem cadastrar o Google Authenticator em Minha segurança. [Passo a passo](docs/QR-CODE-2FA.md).
+| Parte | Pasta/arquivo | Função |
+| --- | --- | --- |
+| Site | `apps/web` | Interface do cliente, administração, análises, dashboard, segurança e assistente |
+| API | `services/api` | Login, 2FA, banco, análise de URL, monitoramento e conversa |
+| Android | `apps/android` | App nativo importável no Android Studio |
+| Início local | `1-INICIAR-API.cmd` e `2-INICIAR-WEB.cmd` | Executam API e site no Windows |
+| Docker | `compose.yaml` e `.env.example` | Alternativa local com PostgreSQL |
 
-**Chatbot da equipe: Groq no Colab.** Configure `GROQ_API_KEY` e `GROQ_MODEL` nos Secrets do notebook. [Roteiro Groq](docs/GROQ-COLAB.md) e [manual completo corrigido](docs/manual/Manual_Sentinela_Groq.pdf). A chamada usa o endpoint oficial Groq e preserva explicação local quando não pode obter uma resposta validada.
+## 1. Rodar o site no Windows
 
-**Novo painel do cliente:** Meus sites, confirmação DNS, histórico de disponibilidade/certificado/cabeçalhos e eventos opcionais do backend do cliente. Consulte [MONITORAMENTO.md](docs/MONITORAMENTO.md). Cliente entra em sua área; ADMIN entra na central administrativa. 2FA é opcional para USER e obrigatório para ADMIN (REQUIRE_MFA=true permite exigir de todos). Assinaturas têm controle manual, sem cobrança automática.
+**Instale antes:** JDK 21, Node.js 24 LTS e acesso à internet na primeira execução. Confira no PowerShell: `java -version`, `node --version` e `npm --version`. Para o JDK, `JAVA_HOME` deve apontar para a pasta da versão 21. Se receber o projeto em ZIP, extraia tudo para uma pasta gravável, como `C:\Projetos\sentinela`; não execute diretamente dentro do ZIP.
 
-Abra **INICIO-AQUI.html** no navegador para um guia de uso completo, ou leia [GUIA-DO-USUARIO.md](docs/GUIA-DO-USUARIO.md). A logo fica em `apps/web/public/sentinela-logo.png`.
+1. Na raiz do projeto, abra `1-INICIAR-API.cmd`. Ele cria uma chave local em `.runtime/encryption.key`, compila o JAR com Maven Wrapper quando ainda não existe e inicia a API na porta 8080. Espere a mensagem de que o Spring iniciou; deixe a janela aberta.
+2. Abra `2-INICIAR-WEB.cmd`. Na primeira execução, ele instala as dependências com `npm ci`, compila o Next.js e inicia o site na porta 3000. Deixe a segunda janela aberta.
+3. No navegador, abra **http://localhost:3000**. Escolha **Criar conta**. A senha deve ter pelo menos 8 caracteres. O cadastro público cria uma conta de usuário comum.
+4. Entre e teste **Analisar link** com `https://example.org`. Veja o resultado em **Histórico** e **Visão geral**. Em **Meus sites**, o acompanhamento de um domínio próprio requer confirmação de propriedade por DNS.
+5. Em **Minha segurança**, é possível configurar o segundo fator com um aplicativo autenticador. Ler o QR code cadastra o segredo no aplicativo; conclua a ativação informando o código no Sentinela. Guarde os códigos de recuperação.
+6. Para encerrar, pressione Ctrl+C em cada janela.
 
-**Comece aqui:** [passo a passo completo no Windows e Android Studio](docs/COMO-RODAR.md), [Telegram e Colab](docs/TELEGRAM.md), [revisão de segurança e 2FA](docs/REVISAO-SEGURANCA.md). A política atual permite 2FA opcional para clientes e obrigatório para administradores.
+O script da API habilita `DEMO_MODE=true` para o exemplo sintético `banc0-seguranca-login.test`. Ele é identificado como demonstração, não como prova de ameaça real. Sem configuração de PostgreSQL, a API usa H2 persistente em `services/api/data/`. Preserve **essa pasta e `.runtime/encryption.key` juntos** enquanto houver contas com 2FA; perder a chave impede verificar os códigos dessas contas. Esses arquivos são ignorados pelo Git.
 
-Plataforma acadêmica de análise de links enviados pelo usuário: **Next.js, Java/Spring Boot, Android nativo Java e chatbot Google Colab**. O motor calcula score e evidências; o chatbot explica. Score não é probabilidade e baixo risco não garante segurança.
+**Administração:** não existe senha fixa de ADMIN. Em um banco local novo, quem precisar demonstrar a central administrativa deve definir `ADMIN_EMAIL` e `ADMIN_PASSWORD` (mínimo 16 caracteres) como variáveis de ambiente **antes do primeiro início da API**. O bootstrap não promove um email já cadastrado. Após criar a conta, retire a senha do ambiente e configure o 2FA. Para testar o fluxo comum, não é preciso criar ADMIN.
 
-## Iniciar neste computador
+## 2. Rodar o aplicativo Android
 
-Execute `1-INICIAR-API.cmd` e, em outro terminal, `2-INICIAR-WEB.cmd`. Mantenha os dois terminais abertos e use Ctrl+C para encerrar. Abra http://localhost:3000 e crie sua conta. Não há senha administrativa fixa.
+1. Instale o Android Studio e, no SDK Manager, o **Android SDK Platform 35** e as ferramentas de compilação solicitadas. Use o JDK do Android Studio ou JDK 21 compatível.
+2. Na tela inicial do Android Studio, clique **Open** e selecione a pasta **`apps/android`** (a que contém `settings.gradle` e `gradlew.bat`). Espere o Gradle Sync.
+3. Inicie a API local pelo passo 1. No Device Manager, crie e ligue um emulador de celular com API 35. Selecione o módulo **app** e clique **Run ▶**.
+4. O debug padrão chama `http://10.0.2.2:8080/api/v1`; `10.0.2.2` é o endereço do computador visto pelo emulador. Use a mesma conta local criada no site. Teste login, análise, histórico, perfil e avatar. O app usa a câmera para tirar a foto do avatar e SQLite para manter uma cópia local do histórico.
+5. Para mostrar a adaptação de layout, execute também em um emulador de tablet. A compilação sozinha não substitui esse teste visual.
 
-O script da API usa Java 21; neste espaço de trabalho também encontra o JDK portátil preparado durante o desenvolvimento. O web precisa de Node.js 24 LTS. Fora deste computador, instale [JDK 21](https://adoptium.net/temurin/releases/?version=21) e [Node.js LTS](https://nodejs.org/). Na primeira execução o web instala dependências e compila, se necessário.
+**Celular físico por USB:** habilite depuração USB, conecte e autorize o aparelho; depois, na pasta `apps/android`, execute:
 
-A chave local de MFA fica em `.runtime/`, fora do pacote e do Git. Preserve essa chave enquanto houver MFA configurado. O inicializador não instala serviços nem mantém processos ocultos.
+```powershell
+adb reverse tcp:8080 tcp:8080
+.\gradlew.bat assembleDebug -PapiBase=http://127.0.0.1:8080/api/v1
+adb install -r app\build\outputs\apk\debug\app-debug.apk
+```
 
-O comando da API habilita modo de demonstração, com base sintética identificada para `banc0-seguranca-login.test`. Para executar sem essa fonte, use a execução manual abaixo com `DEMO_MODE=false`.
+O `adb` vem das Platform Tools do Android SDK. Repita `adb reverse` após reconectar o aparelho. Para um APK de release, informe uma URL pública HTTPS com `-PapiBase=https://sua-api.example/api/v1` e configure assinatura própria; não publique keystore ou senha.
 
-## Execução manual
+## 3. Assistente, recuperação e fontes externas
 
-API, com Java 21:
+O assistente do site faz perguntas sobre cibersegurança e pode analisar links. A API Java calcula a pontuação; quando configurada, a Groq gera explicações. Para ativar a conversa por IA, defina `GROQ_API_KEY` e `GROQ_MODEL` **na API** antes de iniciá-la. Escolha um modelo disponível na sua conta Groq. Sem essas variáveis, o site e a análise ainda podem funcionar, mas a conversa usa respostas locais ou informa indisponibilidade. Nunca coloque a chave em `NEXT_PUBLIC_*` nem no GitHub.
+
+A recuperação de senha por email depende de `BREVO_API_KEY` e `BREVO_SENDER_EMAIL` válidos na API. As fontes de reputação são opcionais: `GOOGLE_SAFE_BROWSING_KEY` e `URLHAUS_KEY`. Sem elas, o resultado deve indicar cobertura parcial. O segundo fator de uma conta não é recuperado pelo email de redefinição de senha.
+
+**Importante:** os scripts `.cmd` herdam variáveis de ambiente do terminal que os inicia; eles não leem `.env` automaticamente. `.env.example` é modelo para o Docker Compose. As contas e análises criadas localmente não aparecem automaticamente na instalação publicada, que usa outro banco.
+
+## 4. Alternativa com Docker Compose
+
+Instale Docker Desktop, copie `.env.example` para `.env`, preencha `POSTGRES_PASSWORD` e uma `ENCRYPTION_KEY` aleatória e persistente de pelo menos 32 caracteres. Opcionalmente, preencha as chaves das integrações. Na raiz, execute:
+
+```powershell
+docker compose up --build
+```
+
+Abra **http://localhost:3000**. O Compose sobe PostgreSQL, API e site; expõe apenas o site no computador. Para testar o Android no emulador contra uma API local na porta 8080, use o caminho com `1-INICIAR-API.cmd`, pois o Compose não publica essa porta no host. Não rode os dois caminhos ao mesmo tempo na porta 3000.
+
+## 5. Verificar o código
+
 ```powershell
 cd services/api
-$env:ENCRYPTION_KEY="defina-um-segredo-longo-aleatorio-e-persistente"
-$env:DEMO_MODE="true" # apenas apresentação
-.\mvnw.cmd spring-boot:run
-```
-Sem banco configurado, usa H2 persistente em `services/api/data/`. O jar pronto está em `dist/sentinela-api.jar`. Para PostgreSQL, configure `DATABASE_URL=jdbc:postgresql://host:5432/sentinela`, `DATABASE_USER` e `DATABASE_PASSWORD`.
-
-Web, em outro terminal:
-```powershell
-cd apps/web
+.\mvnw.cmd test
+cd ..\..\apps\web
 npm ci
-npm run dev
+npm test
+npm run build
+cd ..\android
+.\gradlew.bat assembleDebug lintDebug
 ```
-Use `localhost:3000`. O Next.js faz proxy para a API em `127.0.0.1:8080`; os cookies ficam na mesma origem.
 
-## Docker e PostgreSQL
+Os testes Java usam banco isolado. Não aponte testes para o PostgreSQL de produção. O GitHub Actions executa as três verificações em `.github/workflows/ci.yml`.
 
-Copie `.env.example` para `.env`, preencha senha do banco e chave de criptografia e execute `docker compose up --build -d`. O banco e a API ficam na rede interna, e somente o web é publicado em `127.0.0.1:3000`.
+## Problemas comuns
 
-O Compose local usa HTTP e `SECURE_COOKIES=false`. Em hospedagem, configure HTTPS, `SECURE_COOKIES=true` e `WEB_ORIGIN` com a origem pública exata. Nunca publique a porta PostgreSQL. Consulte `docs/VERIFICACAO.md` para saber quais verificações foram executadas.
+| Sintoma | Conferência |
+| --- | --- |
+| O site abre, mas login/análise falha | Veja se a janela da API terminou de iniciar e se a porta 8080 está livre. |
+| Primeiro início demora | Maven, npm e Gradle baixam dependências na primeira vez; mantenha a internet ligada. |
+| Android mostra falha em `10.0.2.2:8080` | Inicie a API local. Esse IP funciona no emulador; para aparelho físico use `adb reverse` e o build indicado acima. |
+| Código 2FA é recusado | Ative data/hora automáticas no autenticador e use um código ainda não consumido. |
+| Uma conta da produção não entra no projeto local | O H2 local e o banco publicado são instalações independentes. Crie uma conta local. |
+| Porta 3000 ou 8080 ocupada | Encerre a instância anterior com Ctrl+C antes de reiniciar. |
 
-## Android Studio
-
-Abra **a pasta `apps/android`** no Android Studio. O app é Java nativo, sem WebView, com compile/target SDK 35 e mínimo API 26. Aguarde Gradle Sync e execute em um emulador. O APK de depuração compilado está em `dist/Sentinela-debug.apk`.
-
-No debug, a API é `http://10.0.2.2:8080/api/v1`, acessível pelo emulador. Para celular físico/release, configure um endpoint HTTPS:
-```sh
-./gradlew assembleRelease -PapiBase=https://api.seu-dominio.example/api/v1
-```
-Em Linux/macOS, use `bash gradlew` ou dê permissão de execução ao wrapper.
-
-Release bloqueia HTTP. O debug permite HTTP somente para `10.0.2.2`, `localhost` e `127.0.0.1`. Tokens são criptografados com Android Keystore. O APK entregue é para avaliação; não é assinado para publicação em loja.
-
-## Google Colab
-
-Importe `notebooks/Sentinela_Chatbot_Colab.ipynb` no [Colab](https://colab.research.google.com/) e execute as células em ordem. A explicação local funciona sem chave. Groq e ngrok são opcionais; as credenciais vêm do painel Secrets.
-
-Para conectar o notebook: configure `COLAB_CHAT_URL=https://seu-tunel/explain` e `COLAB_CHAT_KEY` com a mesma chave do notebook, e reinicie a API. Se o Colab parar, o sistema usa explicação local. O score permanece exclusivamente no Java.
-
-## Integrações e administração
-
-`GOOGLE_SAFE_BROWSING_KEY` e `URLHAUS_KEY` habilitam fontes reais. Sem chaves, cada fonte aparece como não configurada, e a análise é parcial. A [URLhaus exige Auth-Key](https://urlhaus.abuse.ch/api/); [Safe Browsing](https://developers.google.com/safe-browsing/reference/rest) é destinado a uso não comercial. Consultas com credenciais reais não foram executadas nesta entrega.
-
-Para criar a primeira conta administrativa em banco novo, configure `ADMIN_EMAIL` e `ADMIN_PASSWORD` (mínimo 16 caracteres) antes de iniciar. O bootstrap não promove um email já cadastrado. Remova a senha do ambiente depois do provisionamento e ative MFA pela interface.
-
-## Testar e apresentar
-
-- API: `cd services/api` e `mvnw.cmd test`.
-- Web: `cd apps/web` e `npm ci`, `npm test`, `npm run build`.
-- Android: `cd apps/android` e `gradlew.bat assembleDebug lintDebug`.
-- Python: `pip install -r notebooks/requirements.txt` e `python -m unittest discover -s notebooks/tests`.
-- Dataset rotulado: `python scripts/avaliar_dataset.py entrada.csv saida.json`.
-
-Consulte `docs/ARQUITETURA.md`, `docs/SEGURANCA.md`, `docs/ROTEIRO-TCC.md`, `docs/VERIFICACAO.md` e `docs/openapi.json`.
-
-A equipe dos documentos tem quatro frentes: backend/API/banco, motor/cybersecurity, mobile e web/chatbot. A atividade identifica Gustavo de Souza Rodrigues, Gabriel Herrera, Gustavo Pereira e João Eduardo Melnic. Não foi inventada uma atribuição individual além dos documentos.
-
-Limites: há monitoramento por amostragem de domínios confirmados e eventos opcionais do cliente; não há recuperação de senha por email, detecção geográfica de login ou bloqueio universal da navegação. Não há garantia de nota ou segurança absoluta. O relatório distingue execução real, exemplo sintético e integração dependente de credenciais.
+**Limites:** monitoramento é por amostragem e exige confirmação do domínio; eventos reais dependem de integração do site do cliente. O score é uma avaliação por evidências, não uma garantia de segurança.
